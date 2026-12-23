@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <GameOasisRoot Condition="'$(GameOasisRoot)' == ''">$(MSBuildThisFileDirectory)../KifuwarabeGo2026</GameOasisRoot>
+    <EboniteRoot Condition="'$(EboniteRoot)' == ''">$(MSBuildThisFileDirectory)../KifuwarabeReversiEbonite</EboniteRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(EboniteRoot)/src/Rules/Ebonite.Rules.csproj" />
+    <ProjectReference Condition="'$(GameOasisSharedAssembly)' == ''" Include="$(GameOasisRoot)/GameOasis.Shared/GameOasis.Shared.csproj"/>
+    <Reference Condition="'$(GameOasisSharedAssembly)' != ''" Include="GameOasis.Shared" HintPath="$(GameOasisSharedAssembly)" />
+    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.6.1" />
+    <None Update="local-app.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

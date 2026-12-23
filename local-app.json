@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.muzudho.oasisreversi.local-match",
+  "title": "リバーシローカルマッチ",
+  "caption": "古典リバーシの練習対局",
+  "executable": "OasisReversi.exe",
+  "version": "0.1.0",
+  "minimumGameOasisVersion": "5.0.0",
+  "lobbyBadge": "REVERSI-GTP",
+  "localLeague": {
+    "gameKey": "Reversi",
+    "displayName": "リバーシ",
+    "engineProtocol": "reversi-gtp-v1",
+    "protocolLabel": "Reversi-GTP v1",
+    "providesEngineProtocolCheck": true,
+    "firstPlayer": "青",
+    "secondPlayer": "琥珀"
+  },
+  "gameRecordFolderKey": "Reversi",
+  "gameRecordFolders": {
+    "relativeTo": "lobbyData",
+    "file": "reports/oasisreversi-local/record-folders.json"
+  }
+}
