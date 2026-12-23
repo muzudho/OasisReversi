@@ -6,14 +6,14 @@
 
 隣接フォルダーに `KifuwarabeReversiEbonite` と `KifuwarabeGo2026` を置く。`dotnet build -c Release`。既定のエンジンは Release のエボナイトDLL、またはアプリの engines/Ebonite 配下のDLL。
 
-- 引数なし: 人間（青）対エボナイト（琥珀）。合法手に小さな明色の印が出る。中央4手は空盤から交互配置。
+- 引数なし: 人間（青）対エボナイト（琥珀）。合法手に小さな明色の印が出る。横・縦1〜19の盤、中央の最大2×2マスは空盤から交互配置。右側の±で次局の盤サイズと持ち石（∞または1〜面積）を設定できる。双方有限なら合計は盤面積以下。
 - `--register-package`: エンジン、基準・角優先の比較エントリー、ローカルアプリを登録する。
 - `--register-with-game-oasis`: ローカルアプリ登録と棋譜保存フォルダー通知。
 - `--game-oasis-launch`、`--game-oasis-league-match`、`--game-oasis-check-engine-protocol`: 共通の起動・リーグ・プロトコル確認契約。
-- `--self-play <新規出力フォルダー>`: 基準版対角優先の試験対局。
+- `--self-play <新規出力フォルダー> [横 縦 [青の持ち石 琥珀の持ち石]]`: 基準版対角優先の試験対局。
 - `--engine <DLL/EXE>`: 対局相手の明示指定。
 
-棋譜は GGF と JSON。表示色の青／琥珀はデータ交換上のB／W（先手／後手）に対応する。GGFのBOは4手目直後、JSONには古典配置の最初の4手も含まれる。対局エンジンのバージョン、バイナリーSHA256、設定、手数を保持。作戦オプションはエンジンが返す UniversalForms v1 の定義を用いて検証する。
+棋譜は GGF と JSON。表示色の青／琥珀はデータ交換上のB／W（先手／後手）に対応する。GGFのBOは中央配置直後、JSONには古典配置の最初の着手とパスも含まれる。任意盤サイズと有限持ち石はJSONに記録し、GGFには独自拡張を用いる。外部ソフトのGGF互換性は8×8・無制限の形式が対象。対局エンジンのバージョン、バイナリーSHA256、設定、手数を保持。作戦オプションはエンジンが返す UniversalForms v1 の定義を用いて検証する。
 
 ビルドに GameOasis.Shared (MIT) と MonoGame WindowsDX (Microsoft Public License)、SharpDX (MIT 等) を使用。[MonoGameのライセンス](https://github.com/MonoGame/MonoGame/blob/develop/LICENSE.txt)。
 

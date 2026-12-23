@@ -77,7 +77,9 @@ internal sealed class EngineClient : IAsyncDisposable
                     throw new FormatException("Reversi-GTP option tokens must not contain spaces");
                 await client.Command($"setoption {option.Key} {option.Value}", cancellation);
             }
-            await client.Command("boardsize 8", cancellation);
+            int width = int.Parse(options.GetValueOrDefault("BoardWidth", "8"));
+            int height = int.Parse(options.GetValueOrDefault("BoardHeight", "8"));
+            await client.Command(width == height ? $"boardsize {width}" : $"boardsize {width} {height}", cancellation);
             await client.Command("clear_board", cancellation);
             client.Participant = new Participant(string.IsNullOrWhiteSpace(spec.Name) ? name : spec.Name, spec.EntryId, version, hash, options);
             return client;

@@ -4,7 +4,7 @@
   "title": "リバーシローカルマッチ",
   "caption": "古典リバーシの練習対局",
   "executable": "OasisReversi.exe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimumGameOasisVersion": "5.0.0",
   "lobbyBadge": "REVERSI-GTP",
   "localLeague": {

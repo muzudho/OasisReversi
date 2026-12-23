@@ -27,12 +27,24 @@ internal sealed class ReversiGame : Game
     private MouseState previous;
     private string status = "エンジン接続中";
     private bool saved;
-    private const int Left = 56, Top = 66, Cell = 70;
-    private static readonly Rectangle ResetButton = new(670, 500, 310, 54);
+    private int selectedWidth = 8, selectedHeight = 8, selectedBlueStock = -1, selectedAmberStock = -1;
+    private string configurationError = "";
+    private int Cell => 560 / Math.Max(position.Width, position.Height);
+    private int Left => 56 + (560 - Cell * position.Width) / 2;
+    private int Top => 66 + (560 - Cell * position.Height) / 2;
+    private static readonly Rectangle WidthMinus = new(670, 345, 44, 36), WidthPlus = new(778, 345, 44, 36);
+    private static readonly Rectangle HeightMinus = new(670, 385, 44, 36), HeightPlus = new(778, 385, 44, 36);
+    private static readonly Rectangle BlueMinus = new(670, 425, 44, 36), BluePlus = new(778, 425, 44, 36);
+    private static readonly Rectangle AmberMinus = new(670, 465, 44, 36), AmberPlus = new(778, 465, 44, 36);
+    private static readonly Rectangle ResetButton = new(670, 590, 310, 54);
 
     public ReversiGame(EngineSpec spec, string? smokeImage = null)
     {
         this.spec = spec;
+        selectedWidth = Math.Clamp(int.Parse(spec.Options?.GetValueOrDefault("BoardWidth", "8") ?? "8"), 1, 19);
+        selectedHeight = Math.Clamp(int.Parse(spec.Options?.GetValueOrDefault("BoardHeight", "8") ?? "8"), 1, 19);
+        selectedBlueStock = int.Parse(spec.Options?.GetValueOrDefault("BlueStock", "-1") ?? "-1");
+        selectedAmberStock = int.Parse(spec.Options?.GetValueOrDefault("AmberStock", "-1") ?? "-1");
         this.smokeImage = smokeImage;
         graphics = new GraphicsDeviceManager(this)
         {
@@ -48,13 +60,15 @@ internal sealed class ReversiGame : Game
         batch = new SpriteBatch(GraphicsDevice);
         pixel = new Texture2D(GraphicsDevice, 1, 1);
         pixel.SetData(new[] { Color.White });
-        disc = new Texture2D(GraphicsDevice, 64, 64);
-        var colors = new Color[64 * 64];
-        for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 64; x++)
+        const int discSize = 512;
+        disc = new Texture2D(GraphicsDevice, discSize, discSize);
+        var colors = new Color[discSize * discSize];
+        float center = (discSize - 1) / 2f;
+        for (int y = 0; y < discSize; y++)
+        for (int x = 0; x < discSize; x++)
         {
-            float radius = MathF.Sqrt((x - 31.5f) * (x - 31.5f) + (y - 31.5f) * (y - 31.5f));
-            colors[y * 64 + x] = Color.White * Math.Clamp(31f - radius, 0, 1);
+            float radius = MathF.Sqrt((x - center) * (x - center) + (y - center) * (y - center));
+            colors[y * discSize + x] = Color.White * Math.Clamp(center - radius, 0, 1);
         }
         disc.SetData(colors);
         slab = CreateEboniteSlab();
@@ -73,7 +87,7 @@ internal sealed class ReversiGame : Game
             float flow = MathF.Sin(x * 0.037f + y * 0.065f + 1.8f * MathF.Sin(y * 0.024f))
                 + 0.65f * MathF.Sin(x * 0.018f - y * 0.05f);
             float vein = MathF.Pow(MathF.Abs(MathF.Sin(flow * 1.7f)), 6);
-            pixels[y * size + x] = new Color((int)(112 - 34 * vein), (int)(61 - 21 * vein), (int)(57 - 19 * vein));
+            pixels[y * size + x] = new Color((int)(112 - 22 * vein), (int)(61 - 14 * vein), (int)(57 - 12 * vein));
         }
         texture.SetData(pixels);
         return texture;
@@ -82,14 +96,23 @@ internal sealed class ReversiGame : Game
     private void NewGame()
     {
         if (connecting is not null || thinking is not null || sending is not null) return;
+        Position next;
+        try { next = Position.Create(selectedWidth, selectedHeight, selectedBlueStock, selectedAmberStock); }
+        catch (ArgumentOutOfRangeException) { configurationError = "持ち石の合計・範囲を確認してください"; return; }
+        configurationError = "";
         if (engine is not null) engine.DisposeAsync().AsTask().GetAwaiter().GetResult();
         engine = null;
-        position = Position.Empty;
+        position = next;
         transcript.Clear();
         started = DateTimeOffset.UtcNow;
         saved = false;
         status = "エンジン接続中";
-        connecting = EngineClient.Start(spec, closing.Token);
+        var options = new Dictionary<string, string>(spec.Options ?? new Dictionary<string, string>());
+        options["BoardWidth"] = selectedWidth.ToString();
+        options["BoardHeight"] = selectedHeight.ToString();
+        options["BlueStock"] = selectedBlueStock.ToString();
+        options["AmberStock"] = selectedAmberStock.ToString();
+        connecting = EngineClient.Start(spec with { Options = options }, closing.Token);
     }
 
     protected override void Update(GameTime gameTime)
@@ -103,7 +126,7 @@ internal sealed class ReversiGame : Game
             {
                 connecting = null;
                 engine = ready.GetAwaiter().GetResult();
-                status = "中央の4マスに交互に置きます";
+                status = "中央のマスに交互に置きます";
             }
             if (sending is { IsCompleted: true } sent)
             {
@@ -116,14 +139,27 @@ internal sealed class ReversiGame : Game
                 var reply = calculated.GetAwaiter().GetResult();
                 AddMove(reply.Square, reply.Elapsed);
             }
-            if (clicked && ResetButton.Contains(mouse.Position)) NewGame();
+            if (clicked)
+            {
+                configurationError = "";
+                if (WidthMinus.Contains(mouse.Position)) selectedWidth = Math.Max(1, selectedWidth - 1);
+                if (WidthPlus.Contains(mouse.Position)) selectedWidth = Math.Min(19, selectedWidth + 1);
+                if (HeightMinus.Contains(mouse.Position)) selectedHeight = Math.Max(1, selectedHeight - 1);
+                if (HeightPlus.Contains(mouse.Position)) selectedHeight = Math.Min(19, selectedHeight + 1);
+                int area = selectedWidth * selectedHeight;
+                if (BlueMinus.Contains(mouse.Position)) selectedBlueStock = StockStep(selectedBlueStock, -1, area);
+                if (BluePlus.Contains(mouse.Position)) selectedBlueStock = StockStep(selectedBlueStock, 1, area);
+                if (AmberMinus.Contains(mouse.Position)) selectedAmberStock = StockStep(selectedAmberStock, -1, area);
+                if (AmberPlus.Contains(mouse.Position)) selectedAmberStock = StockStep(selectedAmberStock, 1, area);
+                if (ResetButton.Contains(mouse.Position)) NewGame();
+            }
             if (engine is not null && sending is null && thinking is null && connecting is null)
             {
                 if (position.IsFinished)
                 {
                     status = position.BlackCount == position.WhiteCount ? "引き分け" :
                         position.BlackCount > position.WhiteCount ? "青の勝ち" : "琥珀の勝ち";
-                    if (!saved)
+                    if (!saved && smokeImage is null)
                     {
                         saved = true;
                         string directory = Path.Combine(Program.RecordRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
@@ -142,9 +178,9 @@ internal sealed class ReversiGame : Game
                     var legal = position.LegalMoves();
                     if (smokeImage is not null && transcript.Count < 6) HumanMove(legal[0]);
                     else if (legal.Count == 1 && legal[0] == -1) HumanMove(-1);
-                    else if (clicked && mouse.X >= Left && mouse.X < Left + Cell * 8 && mouse.Y >= Top && mouse.Y < Top + Cell * 8)
+                    else if (clicked && mouse.X >= Left && mouse.X < Left + Cell * position.Width && mouse.Y >= Top && mouse.Y < Top + Cell * position.Height)
                     {
-                        int square = ((mouse.Y - Top) / Cell) * 8 + (mouse.X - Left) / Cell;
+                        int square = ((mouse.Y - Top) / Cell) * position.Width + (mouse.X - Left) / Cell;
                         if (legal.Contains(square)) HumanMove(square);
                     }
                 }
@@ -162,20 +198,20 @@ internal sealed class ReversiGame : Game
     private void HumanMove(int square)
     {
         AddMove(square, 0);
-        sending = engine!.Command("play black " + Match.Move(square), closing.Token);
+        sending = engine!.Command("play black " + Match.Move(square, position), closing.Token);
     }
 
     private void AddMove(int square, double milliseconds)
     {
         string color = Match.Color(position.Turn);
         position = position.Play(square);
-        transcript.Add(new(transcript.Count + 1, color, Match.Move(square), milliseconds));
+        transcript.Add(new(transcript.Count + 1, color, Match.Move(square, position), milliseconds));
     }
 
     private async Task<(int, double)> Think(EngineClient client)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        int move = Position.ParseCoordinate(await client.Command("genmove white", closing.Token));
+        int move = Position.ParseCoordinate(await client.Command("genmove white", closing.Token), position.Width, position.Height);
         return (move, watch.Elapsed.TotalMilliseconds);
     }
 
@@ -183,46 +219,53 @@ internal sealed class ReversiGame : Game
     {
         GraphicsDevice.Clear(new Color(30, 23, 27));
         batch.Begin();
-        Fill(new(Left - 4, Top - 4, 568, 568), new Color(178, 131, 87));
-        batch.Draw(slab, new Rectangle(Left, Top, 560, 560), Color.White);
+        Fill(new(Left - 4, Top - 4, Cell * position.Width + 8, Cell * position.Height + 8), new Color(178, 131, 87));
+        batch.Draw(slab, new Rectangle(Left, Top, Cell * position.Width, Cell * position.Height), Color.White);
         var legal = position.IsFinished || position.Turn != Disc.Black ? new List<int>() : position.LegalMoves();
-        for (int i = 0; i < 64; i++)
+        for (int i = 0; i < position.Area; i++)
         {
-            int x = Left + i % 8 * Cell, y = Top + i / 8 * Cell;
+            int x = Left + i % position.Width * Cell, y = Top + i / position.Width * Cell;
             Fill(new(x, y, Cell, 1), new Color(185, 145, 103));
             Fill(new(x, y, 1, Cell), new Color(185, 145, 103));
             if (position.At(i) is { } color)
             {
-                batch.Draw(disc, new Rectangle(x + 8, y + 10, 54, 54), new Color(14, 13, 15, 150));
-                batch.Draw(disc, new Rectangle(x + 7, y + 7, 54, 54), color == Disc.Black ? new Color(138, 179, 233) : new Color(131, 76, 30));
-                batch.Draw(disc, new Rectangle(x + 9, y + 9, 50, 50), color == Disc.Black ? new Color(47, 102, 184) : new Color(240, 176, 70));
+                batch.Draw(disc, StoneRect(x + 1, y + 3, .78f), new Color(14, 13, 15, 150));
+                batch.Draw(disc, StoneRect(x, y, .78f), color == Disc.Black ? new Color(138, 179, 233) : new Color(131, 76, 30));
+                batch.Draw(disc, StoneRect(x, y, .72f), color == Disc.Black ? new Color(47, 102, 184) : new Color(240, 176, 70));
             }
-            else if (legal.Contains(i)) batch.Draw(disc, new Rectangle(x + 28, y + 28, 14, 14), new Color(243, 225, 194));
+            else if (legal.Contains(i)) batch.Draw(disc, StoneRect(x, y, .20f), new Color(243, 225, 194));
         }
         if (transcript.Count > 0 && transcript[^1].Square != "pass")
         {
-            int i = Position.ParseCoordinate(transcript[^1].Square);
-            int x = Left + i % 8 * Cell, y = Top + i / 8 * Cell;
-            batch.Draw(disc, new Rectangle(x + 31, y + 31, 8, 8), position.At(i) == Disc.Black ? Color.White : new Color(87, 45, 26));
+            int i = Position.ParseCoordinate(transcript[^1].Square, position.Width, position.Height);
+            int x = Left + i % position.Width * Cell, y = Top + i / position.Width * Cell;
+            batch.Draw(disc, StoneRect(x, y, .13f), position.At(i) == Disc.Black ? Color.White : new Color(87, 45, 26));
         }
-        for (int i = 0; i < 8; i++)
-        {
-            Text(((char)('A' + i)).ToString(), Left + i * Cell + 25, 31, 21, Color.White);
-            Text((i + 1).ToString(), 25, Top + i * Cell + 22, 21, Color.White);
-        }
+        int labelSize = Math.Clamp(Cell / 3, 10, 21);
+        for (int i = 0; i < position.Width; i++)
+            Text(((char)('A' + i)).ToString(), Left + i * Cell + Cell / 2 - labelSize / 3, Top - labelSize - 9, labelSize, Color.White);
+        for (int i = 0; i < position.Height; i++)
+            Text((i + 1).ToString(), Left - labelSize * 2 - 5, Top + i * Cell + Cell / 2 - labelSize / 2, labelSize, Color.White);
         Text("CLASSICAL REVERSI", 670, 75, 29, new Color(227, 181, 106));
         Text("きふわらべ エボナイト", 670, 122, 23, Color.White);
         Fill(new(670, 171, 310, 1), new Color(130, 96, 83));
         Text("青  あなた", 670, 192, 25, Color.White);
         Text(position.BlackCount.ToString(), 915, 192, 30, Color.White);
+        Text("持ち石 " + StockText(position.BlueRemaining), 670, 225, 17, Color.White);
         Text("琥珀  エボナイト", 670, 258, 25, Color.White);
         Text(position.WhiteCount.ToString(), 915, 258, 30, Color.White);
-        Text($"手数 {transcript.Count}", 670, 333, 23, Color.White);
-        Text(status, 670, 406, 18, new Color(236, 193, 122));
+        Text("持ち石 " + StockText(position.AmberRemaining), 670, 291, 17, Color.White);
+        Text($"手数 {transcript.Count}", 670, 317, 17, Color.White);
+        DrawSize(WidthMinus, WidthPlus, selectedWidth, "横幅");
+        DrawSize(HeightMinus, HeightPlus, selectedHeight, "縦幅");
+        DrawSize(BlueMinus, BluePlus, selectedBlueStock, "青の持ち石");
+        DrawSize(AmberMinus, AmberPlus, selectedAmberStock, "琥珀の持ち石");
+        Text(configurationError, 670, 514, 16, new Color(255, 170, 130));
+        Text(status, 670, 552, 18, new Color(236, 193, 122));
         Fill(ResetButton, new Color(91, 60, 59));
-        Text("新しい対局", 760, 515, 22, Color.White);
+        Text("新しい対局", 760, 605, 22, Color.White);
         batch.End();
-        if (smokeImage is not null && transcript.Count >= 6 && thinking is null && sending is null)
+        if (smokeImage is not null && (transcript.Count >= 6 || position.IsFinished) && thinking is null && sending is null)
         {
             var backBuffer = GraphicsDevice.PresentationParameters;
             int width = backBuffer.BackBufferWidth, height = backBuffer.BackBufferHeight;
@@ -235,6 +278,31 @@ internal sealed class ReversiGame : Game
             Exit();
         }
         base.Draw(gameTime);
+    }
+
+    private Rectangle StoneRect(int x, int y, float fraction)
+    {
+        int size = Math.Max(2, (int)(Cell * fraction));
+        return new Rectangle(x + (Cell - size) / 2, y + (Cell - size) / 2, size, size);
+    }
+
+    private static string StockText(int quantity) => quantity == -1 ? "∞" : quantity.ToString();
+
+    private static int StockStep(int quantity, int delta, int area)
+    {
+        if (quantity == -1) return delta > 0 ? 1 : area;
+        if (delta > 0 && quantity >= area || delta < 0 && quantity <= 1) return -1;
+        return Math.Clamp(quantity + delta, 1, area);
+    }
+
+    private void DrawSize(Rectangle minus, Rectangle plus, int value, string label)
+    {
+        Fill(minus, new Color(91, 60, 59));
+        Fill(plus, new Color(91, 60, 59));
+        Text("−", minus.X + 13, minus.Y + 5, 19, Color.White);
+        Text("＋", plus.X + 12, plus.Y + 5, 19, Color.White);
+        Text(StockText(value), minus.Right + 12, minus.Y + 5, 19, Color.White);
+        Text(label, plus.Right + 13, plus.Y + 5, 19, Color.White);
     }
 
     private void Fill(Rectangle rectangle, Color color) => batch.Draw(pixel, rectangle, color);
