@@ -13,6 +13,7 @@
     "engineProtocol": "reversi-gtp-v1",
     "protocolLabel": "Reversi-GTP v1",
     "providesEngineProtocolCheck": true,
+    "supportsRuleSelection": true,
     "firstPlayer": "青",
     "secondPlayer": "琥珀"
   },

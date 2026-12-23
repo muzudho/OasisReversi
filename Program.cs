@@ -14,6 +14,11 @@ internal static class Program
         {
             if (args is [EngineProtocolServiceRequest.Command, var protocolRequest])
                 return LocalApplicationEngineProtocolService.RunAsync(protocolRequest, EngineClient.Protocol, EngineClient.Check).GetAwaiter().GetResult();
+            if (args is ["--self-test-league-rules"])
+            {
+                LeagueRuleChecks.Run();
+                return 0;
+            }
             if (args is [LeagueGameRequest.Command, var leagueRequest])
                 return LocalLeague.RunMatch(leagueRequest, Match.Play).GetAwaiter().GetResult();
             if (args is ["--register-package"])
